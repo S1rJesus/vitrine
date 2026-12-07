@@ -1,0 +1,71 @@
+format_version: '13'
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: other
+workflows:
+  build-vitrine-ipa:
+    meta:
+      bitrise.io:
+        stack: osx-xcode-26.4.x
+        machine_type_id: g2.mac.medium
+    steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
+      - git-clone@8: {}
+      - script@1:
+          title: Clone Theos
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                export THEOS="$BITRISE_SOURCE_DIR/theos"
+                echo "THEOS=$THEOS" >> "$BITRISE_ENV_STORE_PATH" 2>/dev/null || true
+                git clone --recursive https://github.com/theos/theos.git "$THEOS"
+      - script@1:
+          title: Install tools
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                brew install make dpkg ldid
+                python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+      - script@1:
+          title: Download Spotify IPA
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                mkdir -p ipa
+                curl -fsSL "https://filebin.net/vitrine-spotify-924/com.spotify.client_v9.2.4_und3fined.ipa" -o ipa/spotify.ipa
+                file ipa/spotify.ipa
+                case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "Not an IPA"; exit 1 ;; esac
+      - script@1:
+          title: Build Vitrine IPA
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                export THEOS="$BITRISE_SOURCE_DIR/theos"
+                make release
+                ls -lh out/
+      - script@1:
+          title: Stage IPA for download + filebin
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                # Store as .ipa.zip so Bitrise treats it as a generic artifact,
+                # not an installable signed app (the IPA is unsigned).
+                cd out
+                for f in *.ipa; do
+                  zip -j "$BITRISE_DEPLOY_DIR/vitrine.ipa.zip" "$f"
+                  echo "Built: $f"
+                done
+                ls -lh "$BITRISE_DEPLOY_DIR/"
+                # Also upload to filebin, same as the GitHub workflow, so there is a direct link.
+                BIN="vitrine-bitrise-$(date +%s)"
+                for f in *.ipa; do
+                  curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")"
+                  echo ""
+                  echo "filebin link: https://filebin.net/$BIN/$(basename "$f")"
+                done
+      - deploy-to-bitrise-io@2: {}
