@@ -25,8 +25,16 @@ workflows:
             - content: |-
                 #!/usr/bin/env bash
                 set -euo pipefail
-                brew install make dpkg ldid
-                python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+                brew install make dpkg ldid uv
+                # cyan is installed the way Vitrine's own README/pipeline say:
+                # uv tool install, NOT pip — pip puts it somewhere the build
+                # step can't find. --with pillow so cyan's --icon path works too.
+                uv tool install --with pillow 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
+                export PATH="$HOME/.local/bin:$PATH"
+                command -v cyan
+                # Persist the uv bin dir for later steps (envman is Bitrise's
+                # own way to carry env vars between steps).
+                envman add --key PATH --value "$HOME/.local/bin:$PATH"
       - script@1:
           title: Download Spotify IPA
           inputs:
@@ -43,7 +51,9 @@ workflows:
             - content: |-
                 #!/usr/bin/env bash
                 set -euo pipefail
+                export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
                 export THEOS="$BITRISE_SOURCE_DIR/theos"
+                command -v gmake; command -v ldid; command -v dpkg-deb; command -v cyan
                 make release
                 ls -lh out/
       - script@1:
