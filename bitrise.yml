@@ -18,7 +18,6 @@ workflows:
                 #!/usr/bin/env bash
                 set -euo pipefail
                 export THEOS="$BITRISE_SOURCE_DIR/theos"
-                echo "THEOS=$THEOS" >> "$BITRISE_ENV_STORE_PATH" 2>/dev/null || true
                 git clone --recursive https://github.com/theos/theos.git "$THEOS"
       - script@1:
           title: Install tools
