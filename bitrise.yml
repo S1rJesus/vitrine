@@ -54,10 +54,12 @@ workflows:
                 export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
                 export THEOS="$BITRISE_SOURCE_DIR/theos"
                 command -v gmake; command -v ldid; command -v dpkg-deb; command -v cyan
-                make release
+                # Pixie is opt-in: pipeline.sh needs --pixie, make release does not pass it.
+                # Without it the IPA has no Pixie Download Manager at all.
+                ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
                 ls -lh out/
       - script@1:
-          title: Stage IPA for download + filebin
+          title: Stage IPA for download
           inputs:
             - content: |-
                 #!/usr/bin/env bash
@@ -70,11 +72,6 @@ workflows:
                   echo "Built: $f"
                 done
                 ls -lh "$BITRISE_DEPLOY_DIR/"
-                # Also upload to filebin, same as the GitHub workflow, so there is a direct link.
-                BIN="vitrine-bitrise-$(date +%s)"
-                for f in *.ipa; do
-                  curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")"
-                  echo ""
-                  echo "filebin link: https://filebin.net/$BIN/$(basename "$f")"
-                done
+                # No filebin mirror: it failed with HTTP 507 on the beta.21 build and
+                # made a successful build look FAILED. The Bitrise artifact is the download.
       - deploy-to-bitrise-io@2: {}
